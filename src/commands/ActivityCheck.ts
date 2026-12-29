@@ -7,6 +7,9 @@ import {
   SeparatorSpacingSize,
   ChatInputCommandInteraction,
   MessageFlags,
+  ActionRowBuilder,
+  ButtonStyle,
+  ButtonBuilder,
 } from "discord.js";
 
 export const data = new SlashCommandBuilder()
@@ -47,7 +50,7 @@ export async function execute(
   }
   if (type === "mod") {
     const activitycontainer = new ContainerBuilder()
-      .setAccentColor(Colors.Yellow)
+      .setAccentColor(Colors.Orange)
       .addTextDisplayComponents((textdisplaycomponents) =>
         textdisplaycomponents.setContent("# Moderation Activity Check"),
       )
@@ -56,8 +59,14 @@ export async function execute(
       )
       .addTextDisplayComponents((textdisplaycomponents) =>
         textdisplaycomponents.setContent(
-          `This is a Moderation Activity Check Created by <@${interaction.user.id}>, Please React to This message with the ✅ emoji.`,
+          `Please React to This message with the ✅ emoji.`,
         ),
+      )
+      .addSeparatorComponents((separatorcomponents) =>
+        separatorcomponents.setSpacing(SeparatorSpacingSize.Small),
+      )
+      .addTextDisplayComponents((textdisplaycomponents) =>
+        textdisplaycomponents.setContent(`Created By : ${interaction.user.id}`),
       )
       .addSeparatorComponents((separatorcomponents) =>
         separatorcomponents.setSpacing(SeparatorSpacingSize.Large),
@@ -92,17 +101,32 @@ export async function execute(
   }
   if (type === "dev") {
     const activitycontainer = new ContainerBuilder()
-      .setAccentColor(Colors.Yellow)
+      .setAccentColor(Colors.Blurple)
       .addTextDisplayComponents((textdisplaycomponents) =>
-        textdisplaycomponents.setContent("# Developer Activity Check"),
+        textdisplaycomponents.setContent("# Development Activity Check"),
+      )
+      .addSeparatorComponents((separatorcomponents) =>
+        separatorcomponents.setSpacing(SeparatorSpacingSize.Large),
+      )
+
+      .addTextDisplayComponents((textdisplaycomponents) =>
+        textdisplaycomponents.setContent(
+          `### Press the Button below to send the Evidence of work you have accomplished.`,
+        ),
       )
       .addSeparatorComponents((separatorcomponents) =>
         separatorcomponents.setSpacing(SeparatorSpacingSize.Large),
       )
       .addTextDisplayComponents((textdisplaycomponents) =>
         textdisplaycomponents.setContent(
-          `This is a Developer Activity Check Created by <@${interaction.user.id}>, Please React to This message with the ✅ emoji.`,
+          `## Information\nYou can Upload Maximum of 5 Files in to the Modal also please only send the Files related to the Development Work __you__ have accomplished.`,
         ),
+      )
+      .addSeparatorComponents((separatorcomponents) =>
+        separatorcomponents.setSpacing(SeparatorSpacingSize.Large),
+      )
+      .addTextDisplayComponents((textdisplaycomponents) =>
+        textdisplaycomponents.setContent(`Issued By : <@${interaction.user.id}>`),
       )
       .addSeparatorComponents((separatorcomponents) =>
         separatorcomponents.setSpacing(SeparatorSpacingSize.Large),
@@ -112,6 +136,14 @@ export async function execute(
           `${interaction.client.user.username} ● <t:${Math.floor(Date.now() / 1000)}:t> <@&1579535711156047932>`,
         ),
       );
+    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+      new ButtonBuilder()
+        .setCustomId("dev_work_btn")
+        .setLabel("Submit Files")
+        .setStyle(ButtonStyle.Success)
+        .setEmoji("<:search:1587228661361410080>"),
+    );
+
     const channelId = process.env.ACTIVITY_CHECK_CHANNEL_ID?.trim();
     if (!channelId)
       throw new Error("ACTIVITY_CHECK_CHANNEL_ID is not configured");
@@ -123,15 +155,14 @@ export async function execute(
       );
     }
 
-    const message = await target.send({
-      components: [activitycontainer],
-      flags: MessageFlags.IsComponentsV2,
+    await interaction.reply({
+      content: " Activity Check Sent.",
     });
 
-    await message.react("✅");
-    await interaction.reply({
-      content: "Activity check sent.",
-      flags: MessageFlags.Ephemeral,
+    const message = await target.send({
+      components: [activitycontainer, row],
+      flags: MessageFlags.IsComponentsV2,
+      allowedMentions: { parse: ["roles"] },
     });
   }
   if (type === "tester") {

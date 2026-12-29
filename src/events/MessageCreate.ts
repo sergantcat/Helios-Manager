@@ -7,5 +7,5 @@ export async function execute(message: Message): Promise<void> {
   if (message.author.bot) return;
   if (!message.mentions.users.has(message.client.user.id)) return;
 
-  await message.reply("Hello how can i help?");
+  await message.reply("Hello im Helios Manager, i do not have an AI API Connected here so please use Slash Commands.");
 }

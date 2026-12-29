@@ -9,7 +9,7 @@ import {
 import { db } from "../db.js";
 
 export const data = new SlashCommandBuilder()
-  .setName("punishments")
+  .setName("penalties")
   .setDescription("Fetch punishments")
   .addSubcommand((sub) =>
     sub
@@ -29,7 +29,7 @@ export async function execute(
   if (interaction.options.getSubcommand() !== "fetch") {
     
     await interaction.reply({
-      content: "Unknown punishments subcommand.",
+      content: "Unknown penalties subcommand.",
       flags: MessageFlags.Ephemeral,
     });
     return;

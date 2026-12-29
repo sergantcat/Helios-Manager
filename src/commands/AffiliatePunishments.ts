@@ -7,8 +7,8 @@ import {
   PermissionFlagsBits,
   MessageFlags,
   AutocompleteInteraction,
-  TextDisplayComponent,
-  SeparatorComponent,
+  SeparatorBuilder,
+  SeparatorComponent
 } from "discord.js";
 
 import { db } from "../db.js";
@@ -120,7 +120,10 @@ export async function autocomplete(
       )
       .slice(0, 25)
       .map((strike) => ({
-        name: `ID ${String(strike.id)} — ${String(strike.reason)}`.slice(0, 100),
+        name: `ID ${String(strike.id)} — ${String(strike.reason)}`.slice(
+          0,
+          100,
+        ),
         value: String(strike.id),
       })),
   );
@@ -349,7 +352,7 @@ export async function execute(
         ),
       );
     const invalidationcontainer = new ContainerBuilder()
-    .setAccentColor(Colors.DarkGreen)
+      .setAccentColor(Colors.DarkGreen)
       .addTextDisplayComponents((TextDisplayComponent) =>
         TextDisplayComponent.setContent(
           "# Your Affiliation Strike has been Invalidated",
@@ -375,16 +378,19 @@ export async function execute(
           `${interaction.client.user.username} ● ${strikeId}`,
         ),
       );
-      if (Invalidated) {
-        try {
-          await user.send({
-            components: [invalidationcontainer],
-            flags: MessageFlags.IsComponentsV2,
-          });
-        } catch (error) {
-          console.error("Failed to send affiliate strike invalidation notice:", error);
-        }
+    if (Invalidated) {
+      try {
+        await user.send({
+          components: [invalidationcontainer],
+          flags: MessageFlags.IsComponentsV2,
+        });
+      } catch (error) {
+        console.error(
+          "Failed to send affiliate strike invalidation notice:",
+          error,
+        );
       }
+    }
 
     await interaction.reply({
       components: [container],

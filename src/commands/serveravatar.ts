@@ -4,6 +4,8 @@ import {
   ContainerBuilder,
   ChatInputCommandInteraction,
   MessageFlags,
+  SeparatorComponent,
+  SeparatorSpacingSize,
 } from "discord.js";
 
 export const data = new SlashCommandBuilder()
@@ -26,7 +28,12 @@ export async function execute(
   const container = new ContainerBuilder()
     .setAccentColor(Colors.DarkGold)
     .addTextDisplayComponents((textDisplay) =>
-      textDisplay.setContent("# Current Guild Avatar"),
+      textDisplay.setContent("# Guild Avatar"),
+    )
+    .addSeparatorComponents((SeparatorComponent) =>
+      SeparatorComponent.setDivider(true).setSpacing(
+        SeparatorSpacingSize.Small,
+      ),
     );
 
   if (iconURL) {

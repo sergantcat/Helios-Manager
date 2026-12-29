@@ -9,14 +9,29 @@ import {
   AutocompleteInteraction,
   PermissionFlagsBits,
   TextDisplayComponent,
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  ActionRow,
 } from "discord.js";
+import type { ButtonInteraction } from "discord.js";
 
 import { db } from "../db.js";
 
 import { randomUUID } from "node:crypto";
 
+type PendingStrike = {
+  userId: string;
+  reason: string;
+  strikeId: string;
+  moderatorId: string;
+  expiresAt: number;
+};
+
+const pendingStrikes = new Map<string, PendingStrike>();
+
 export const data = new SlashCommandBuilder()
-  .setName("strikes")
+  .setName("strike")
   .setDescription("Strike Commands")
   .setDefaultMemberPermissions(PermissionFlagsBits.ModerateMembers)
   .addSubcommand((sub) =>
@@ -152,82 +167,46 @@ export async function execute(
       });
       return;
     }
-    const strikecontainer = new ContainerBuilder()
-      .setAccentColor(Colors.DarkRed)
+
+    const token = randomUUID();
+    pendingStrikes.set(token, {
+      userId: user.id,
+      reason,
+      strikeId: StrikeId,
+      moderatorId: interaction.user.id,
+      expiresAt: Date.now() + 5 * 60 * 1000,
+    });
+
+    const confirmcontainer = new ContainerBuilder()
+      .setAccentColor(Colors.Red)
       .addTextDisplayComponents((textDisplay) =>
-        textDisplay.setContent("# You have Recived a Strike"),
+        textDisplay.setContent("# Are You Sure?"),
       )
       .addSeparatorComponents((separator) =>
         separator.setDivider(true).setSpacing(SeparatorSpacingSize.Large),
       )
       .addTextDisplayComponents((textDisplay) =>
-        textDisplay.setContent(
-          "### You can Appeal your Strike in our [Internal Affairs Department](https://discord.gg/QbbNYuCw2W)\n",
-        ),
+        textDisplay.setContent("Do you Really Want to Issue This Strike ? "),
       )
-      .addSeparatorComponents((separator) =>
-        separator.setDivider(true).setSpacing(SeparatorSpacingSize.Large),
-      )
-      .addTextDisplayComponents((textDisplay) =>
-        textDisplay.setContent(` Reason : \`\`\`${reason}\`\`\`\n`),
-      )
-      .addSeparatorComponents((separator) =>
-        separator.setDivider(true).setSpacing(SeparatorSpacingSize.Small),
-      )
-      .addTextDisplayComponents((textDisplay) =>
-        textDisplay.setContent(` ID : \`\`\`${StrikeId}\`\`\`\n`),
-      )
-      .addSeparatorComponents((separator) => separator.setDivider(true))
-      .addTextDisplayComponents((textDisplay) =>
-        textDisplay.setContent(`${interaction.client.user.username}`),
-      );
-    try {
-      await user.send({
-        components: [strikecontainer],
-        flags: MessageFlags.IsComponentsV2,
-      });
-    } catch (error) {
-      console.error("Failed to Send a DM Notice to the user", error);
-      const containerer = new ContainerBuilder()
-        .setAccentColor(Colors.Red)
-        .addTextDisplayComponents((textDisplay) =>
-          textDisplay.setContent("Failed to Send the Strike Notice."),
-        );
-      await interaction.editReply({
-        components: [containerer],
-        flags: MessageFlags.IsComponentsV2,
-      });
-      return;
-    }
-    const successcontainer = new ContainerBuilder()
-      .setAccentColor(Colors.DarkGreen)
-      .addTextDisplayComponents((TextDisplayComponent) =>
-        TextDisplayComponent.setContent(
-          `### Succesfully Created a Strike Record for <@${user.id}>\nStrike ID : \`\`\`\ ${StrikeId}\`\`\`\ Reason: \`\`\`\ ${reason}\`\`\`\ `,
+      .addActionRowComponents(
+        new ActionRowBuilder<ButtonBuilder>().addComponents(
+          new ButtonBuilder()
+            .setCustomId(`strike:confirm:${token}`)
+            .setLabel("Confirm")
+            .setStyle(ButtonStyle.Success),
+
+          new ButtonBuilder()
+            .setCustomId(`strike:cancel:${token}`)
+            .setLabel("Cancel")
+            .setStyle(ButtonStyle.Danger),
         ),
       );
+
     await interaction.reply({
-      components: [successcontainer],
+      components: [confirmcontainer],
       flags: MessageFlags.IsComponentsV2 | MessageFlags.Ephemeral,
     });
-    await db("strikes(new)").insert({
-      id: StrikeId,
-      user: user.id,
-
-      moderator: interaction.user.id,
-      reason,
-      issued_at: new Date(),
-      status: "active",
-    });
-    await db("punishments").insert({
-      id: StrikeId,
-      user_id: user.id,
-      type: "Strike",
-      reason,
-      issued_by: interaction.user.id,
-      issued_at: new Date(),
-      status: "active",
-    });
+    return;
   }
   if (sub === "fetch") {
     const user = interaction.options.getUser("user") ?? interaction.user;
@@ -362,4 +341,135 @@ export async function execute(
       flags: MessageFlags.IsComponentsV2,
     });
   }
+}
+
+export async function handleStrikeButton(
+  interaction: ButtonInteraction,
+): Promise<void> {
+  const [, action, token] = interaction.customId.split(":");
+
+  if (!token || (action !== "confirm" && action !== "cancel")) {
+    await interaction.reply({
+      content: "This strike button is invalid.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  const pending = pendingStrikes.get(token);
+
+  if (!pending || Date.now() > pending.expiresAt) {
+    pendingStrikes.delete(token);
+
+    const expiredContainer = new ContainerBuilder()
+      .setAccentColor(Colors.Red)
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent("This strike confirmation has expired."),
+      );
+
+    await interaction.update({ components: [expiredContainer] });
+    return;
+  }
+
+  if (interaction.user.id !== pending.moderatorId) {
+    await interaction.reply({
+      content: "Only the moderator who started this confirmation can use it.",
+      flags: MessageFlags.Ephemeral,
+    });
+    return;
+  }
+
+  if (action === "cancel") {
+    pendingStrikes.delete(token);
+
+    const cancelledContainer = new ContainerBuilder()
+      .setAccentColor(Colors.Grey)
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent("Strike cancelled."),
+      );
+
+    await interaction.update({ components: [cancelledContainer] });
+    return;
+  }
+
+  const issuedAt = new Date();
+
+  await db.transaction(async (trx) => {
+    await trx("strikes(new)").insert({
+      id: pending.strikeId,
+      user: pending.userId,
+      moderator: pending.moderatorId,
+      reason: pending.reason,
+      issued_at: issuedAt,
+      status: "active",
+    });
+
+    await trx("punishments").insert({
+      id: pending.strikeId,
+      user_id: pending.userId,
+      type: "Strike",
+      reason: pending.reason,
+      issued_by: pending.moderatorId,
+      issued_at: issuedAt,
+      status: "active",
+    });
+  });
+
+  pendingStrikes.delete(token);
+
+  let dmSent = true;
+
+  try {
+    const user = await interaction.client.users.fetch(pending.userId);
+    const strikeContainer = new ContainerBuilder()
+      .setAccentColor(Colors.DarkRed)
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent("# You have Received a Strike"),
+      )
+      .addSeparatorComponents((separator) =>
+        separator.setDivider(true).setSpacing(SeparatorSpacingSize.Large),
+      )
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent(
+          "You can appeal your strike in our [Internal Affairs Department](https://discord.gg/QbbNYuCw2W).",
+        ),
+      )
+      .addSeparatorComponents((separator) =>
+        separator.setDivider(true).setSpacing(SeparatorSpacingSize.Large),
+      )
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent(`Reason: ${pending.reason}`),
+      )
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent(`Strike ID: ${pending.strikeId}`),
+      )
+      .addTextDisplayComponents((textDisplay) =>
+        textDisplay.setContent(
+          interaction.client.user?.username ?? "Moderation",
+        ),
+      );
+
+    await user.send({
+      components: [strikeContainer],
+      flags: MessageFlags.IsComponentsV2,
+    });
+  } catch (error) {
+    dmSent = false;
+    console.error("Strike was recorded, but the DM could not be sent:", error);
+  }
+
+  const resultContainer = new ContainerBuilder()
+    .setAccentColor(dmSent ? Colors.DarkGreen : Colors.Red)
+    .addTextDisplayComponents((textDisplay) =>
+      textDisplay.setContent(
+        dmSent
+          ? `Strike recorded for <@${pending.userId}>. ID: ${pending.strikeId}`
+          : `Strike recorded for <@${pending.userId}>, but the DM could not be delivered. ID: ${pending.strikeId}`,
+      ),
+    );
+
+  await interaction.update({
+    components: [resultContainer],
+    allowedMentions: { parse: [] },
+  });
 }
